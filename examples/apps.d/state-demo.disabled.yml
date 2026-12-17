@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=../schemas/app.schema.json
+# Count how often it ran, using a directory that persists between runs.
+# The state profile asks systemd for it (StateDirectory=); systemd exports
+# the path as $STATE_DIRECTORY.
+description: Count runs in a persistent directory
+exec: /usr/bin/python3
+args:
+  - "-c"
+  - "import os; p = os.environ['STATE_DIRECTORY'] + '/runs'; n = int(open(p).read()) if os.path.exists(p) else 0; open(p, 'w').write(str(n + 1)); print('run', n + 1)"
+profiles: [strict, state]
+
+test:
+  expect_output: 'run [0-9]+'

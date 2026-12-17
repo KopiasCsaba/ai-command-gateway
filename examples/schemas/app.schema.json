@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ai-command-gateway application (apps.d/NAME.yml)",
+  "description": "One command the gateway may run, with the parameters clients may set.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["description", "exec"],
+  "properties": {
+    "description": {
+      "description": "Shown to clients in the app catalog.",
+      "type": "string",
+      "minLength": 1
+    },
+    "exec": {
+      "description": "Absolute path of the program. A leading ~ and ${HOME}, ${XDG_RUNTIME_DIR}, ${XDG_STATE_HOME}, ${XDG_CONFIG_HOME}, ${UID}, ${CONFIG_DIR} (the configuration directory) and, in a bundle (apps.d/NAME/NAME.yml), ${APP_DIR} (the bundle folder) are expanded.",
+      "type": "string",
+      "minLength": 1
+    },
+    "args": {
+      "description": "Fixed arguments, always passed first. The ${VARIABLES} of exec are expanded.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "env": {
+      "description": "Fixed environment variables of the job (values may use ~ and the ${VARIABLES} of exec). A bundle also gets APP_DIR. The rest of the environment is whatever systemd gives a user service.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "profiles": {
+      "description": "Names of files in profiles.d (without .conf), applied in this order. There is no implicit default: an app without profiles runs unconfined as your user.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$" }
+    },
+    "properties": {
+      "description": "Extra systemd settings as \"Key=Value\" lines, appended after the profiles and passed to systemd-run as written (the ${VARIABLES} of exec are expanded). A bundle whose exec lies inside its folder also gets BindReadOnlyPaths= and ExecPaths= for that file, last. A line starting with \"-\" removes every identical earlier line instead (for example \"-PrivatePIDs=yes\"); it must match one.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "min_free_memory": {
+      "description": "Refuse to start this app while MemAvailable is below the value, for example \"512M\" or \"2G\". Overrides the global value of config.yml; \"0\" turns the check off for this app.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,6}[MG])?$"
+    },
+    "singleton": {
+      "description": "true allows at most one active job of this app at a time.",
+      "type": "boolean"
+    },
+    "params": {
+      "description": "Parameters clients may set, by name. Flags are appended in the order written here, after the fixed args.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/param" }
+    },
+    "test": { "$ref": "#/$defs/test" }
+  },
+  "$defs": {
+    "param": {
+      "description": "One parameter a client may set. It goes to a flag, an environment variable or the single positional argument.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "description": "Value type. int and float are numbers (optionally bounded by min and max), bool adds the flag when true, enum is one of choices, string is free text bounded by min_length and max_length, regexp is text that must match pattern completely.",
+          "enum": ["int", "float", "bool", "enum", "string", "regexp"]
+        },
+        "description": {
+          "description": "Shown to clients in the app catalog.",
+          "type": "string"
+        },
+        "required": {
+          "description": "true makes the parameter mandatory in every run request, even when it has a default.",
+          "type": "boolean"
+        },
+        "default": {
+          "description": "Value used when the client omits the parameter. It is validated like a client value.",
+          "type": ["string", "number", "boolean"]
+        },
+        "min": {
+          "description": "Smallest accepted value (int and float).",
+          "type": "number"
+        },
+        "max": {
+          "description": "Largest accepted value (int and float).",
+          "type": "number"
+        },
+        "min_length": {
+          "description": "Fewest characters accepted (string, regexp, enum).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_length": {
+          "description": "Most characters accepted (string, regexp, enum). A string without max_length is limited to 4096.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "choices": {
+          "description": "The accepted values of an enum.",
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "pattern": {
+          "description": "Regular expression (Go syntax) a regexp value must match completely.",
+          "type": "string"
+        },
+        "flag": {
+          "description": "Command-line flag the value is passed with, for example --count. Not used with positional or env.",
+          "type": "string"
+        },
+        "positional": {
+          "description": "true passes the value as the single argument without a flag, after all flags (at most one per app).",
+          "type": "boolean"
+        },
+        "allow_dash": {
+          "description": "true accepts text starting with \"-\" (and negative numbers in a positional), which is otherwise refused so a value cannot become an option of the program.",
+          "type": "boolean"
+        },
+        "env": {
+          "description": "Name of an environment variable of the job that receives the value instead of an argument.",
+          "type": "string"
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "enum" } }, "required": ["type"] }, "then": { "required": ["choices"] } },
+        { "if": { "properties": { "type": { "const": "regexp" } }, "required": ["type"] }, "then": { "required": ["pattern"] } }
+      ]
+    },
+    "test": {
+      "description": "Optional self-check run by \"ai-command-gateway test\" through systemd. Each check starts a real job, so leave it out for apps with side effects.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "params": {
+          "description": "Run parameters of the check, validated like a client request.",
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] }
+        },
+        "expect_exit": {
+          "description": "Exit code the job must end with (default 0).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "expect_output": {
+          "description": "Regular expression (Go syntax) the job's output must match.",
+          "type": "string"
+        },
+        "timeout": {
+          "description": "How long the check may take, as a duration string such as \"30s\" (default 30s, 1s..5m).",
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+        },
+        "running": {
+          "description": "For servers: the check passes if the job is still active after timeout, then it is stopped. Excludes expect_exit.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

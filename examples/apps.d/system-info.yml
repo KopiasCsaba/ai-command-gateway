@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../schemas/app.schema.json
+# Enabled by default: prints the kernel name and release.
+
+# Shown to clients in "apps" (required).
+description: Print the kernel name and version
+
+# Absolute path of the program (required). ~, ${HOME}, ${XDG_RUNTIME_DIR},
+# ${XDG_STATE_HOME}, ${XDG_CONFIG_HOME}, ${UID} and ${CONFIG_DIR} (the directory
+# of config.yml) are expanded here. A bundle (apps.d/NAME/NAME.yml, scripts and
+# data beside it) also has ${APP_DIR}, e.g. exec: ${APP_DIR}/run.sh; that file
+# is then mounted read-only and executable automatically.
+exec: /usr/bin/uname
+
+# Fixed arguments, always passed first.
+args: ["-sr"]
+
+# Files from profiles.d, applied in this order. There is no implicit
+# default: an app without "profiles" gets none and runs unconfined as your
+# user, so list "strict" explicitly. The gateway does not look inside the
+# profiles: systemd enforces whatever they say.
+profiles: [strict]
+
+# Optional (shown here commented, available in every app):
+#
+# Extra systemd settings, appended after the profiles, passed through the
+# same way ("Key=Value" lines).
+# properties: ["MemoryMax=512M"]
+#
+# Fixed environment variables (env: {NAME: value}). The rest of the job's
+# environment is whatever systemd gives a user service.
+# env: {EXAMPLE: fixed}
+#
+# Refuse to start this app while MemAvailable is below the value. Overrides
+# the global min_free_memory of config.yml; "0" turns it off for this app.
+# min_free_memory: 256M
+#
+# A second "run" is refused while one job of this app is active.
+# singleton: true
+#
+# Parameters the client may pass: see params-showcase.disabled.yml.
+
+# Self-check, run by "ai-command-gateway test system-info" through systemd exactly as
+# a client's job would be. Apps without a test: block are skipped.
+test:
+  # Parameters, validated like a client request (none needed here).
+  # params: {}
+  # Required exit code (default 0).
+  # expect_exit: 0
+  # Regular expression the job's output must match.
+  expect_output: Linux
+  # Give up after this long (default 30s, at most 5m).
+  # timeout: 30s
+  # For servers: pass if the job is still running after the timeout, then
+  # stop it (cannot be combined with expect_exit). See local-server.disabled.yml.
+  # running: true

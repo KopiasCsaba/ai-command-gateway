@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../schemas/app.schema.json
+# Fetch a URL with curl. Enable by removing ".disabled" and listing
+# "http-fetch" in the client's apps in config.yml.
+description: Fetch a URL and print the response headers
+exec: /usr/bin/curl
+args: ["--silent", "--show-error", "--head", "--max-time", "20", "--proto", "=http,https"]
+
+# The network profile shares the whole host network, including loopback
+# services of the host.
+profiles: [strict, network]
+
+# SSRF protection: the caller chooses the URL, so without a limit it could make
+# this host fetch loopback services, cloud metadata (169.254.169.254) or
+# machines on your private network. "--proto =http,https" allows only these
+# URL schemes (no file://, gopher:// ...); IPAddressDeny makes systemd drop all
+# traffic to the ranges below, whatever the URL or a redirect or a DNS answer
+# says. If your DNS resolver lives in one of them (for example the systemd-resolved
+# stub 127.0.0.53 or a private-network resolver), name-based URLs fail: add
+# "IPAddressAllow=<resolver address>" here, which takes precedence over the deny.
+properties:
+  - IPAddressDeny=0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 ::1/128 fc00::/7 fe80::/10
+
+params:
+  url: {positional: true, type: regexp, pattern: 'https?://[A-Za-z0-9._~:/?#@!$&=+%-]{1,500}', required: true}
+
+# No network needed: curl must report "connection refused" (exit code 7).
+test:
+  params: {url: "http://127.0.0.1:1/"}
+  expect_exit: 7

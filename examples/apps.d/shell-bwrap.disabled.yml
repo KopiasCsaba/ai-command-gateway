@@ -1,0 +1,83 @@
+# yaml-language-server: $schema=../schemas/app.schema.json
+# Any bash script, inside bubblewrap inside strict. For systemd older than
+# 257, which refuses strict's PrivatePIDs=: bwrap gives the script a private
+# process list instead (it cannot see or signal your other processes) and a
+# file system with nothing but /usr, a minimal /dev, its own /proc and
+# strict's private /tmp. Needs bubblewrap 0.8 or newer (apt install
+# bubblewrap), for --disable-userns.
+#
+# Running any script is a large grant: give it only to clients you would let
+# compute anything.
+description: Run a bash script under strict, inside bubblewrap
+exec: /usr/bin/bwrap
+args:
+  # New user and PID namespaces; the script may not create further ones.
+  - --unshare-user
+  - --unshare-pid
+  - --disable-userns
+  - --die-with-parent
+  - --new-session
+  - --cap-drop
+  - ALL
+  - --clearenv
+  - --setenv
+  - PATH
+  - /usr/bin
+  - --setenv
+  - HOME
+  - /tmp
+  # File system: /usr read-only and the usual links into it.
+  - --ro-bind
+  - /usr
+  - /usr
+  - --symlink
+  - usr/bin
+  - /bin
+  - --symlink
+  - usr/sbin
+  - /sbin
+  - --symlink
+  - usr/lib
+  - /lib
+  - --symlink
+  - usr/lib64
+  - /lib64
+  # Its own /proc (only its own processes); files that describe the host
+  # are covered and cannot be read.
+  - --proc
+  - /proc
+  - --ro-bind
+  - /dev/null
+  - /proc/cmdline
+  - --ro-bind
+  - /dev/null
+  - /proc/modules
+  - --ro-bind
+  - /dev/null
+  - /proc/partitions
+  - --ro-bind
+  - /dev/null
+  - /proc/swaps
+  - --ro-bind
+  - /dev/null
+  - /proc/diskstats
+  - --dev
+  - /dev
+  # strict's private /tmp, which keeps its noexec flag.
+  - --bind
+  - /tmp
+  - /tmp
+  - --chdir
+  - /tmp
+  - --
+  - /bin/bash
+  - -c
+profiles: [strict, nested-sandbox]
+properties:
+  # Only for systemd older than 257; on 257+ remove this line and keep both.
+  - -PrivatePIDs=yes
+params:
+  script: {positional: true, type: string, max_length: 4096, allow_dash: true, required: true, description: bash script to run}
+test:
+  params: {script: 'echo pids=$(ls /proc | grep -c "^[0-9]")'}
+  expect_output: '(?m)^pids=[1-9]$'  # a private process list: a few, not the host's hundreds

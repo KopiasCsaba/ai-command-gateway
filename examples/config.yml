@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=schemas/config.schema.json
+# ai-command-gateway settings. Every value below is the default shown explicitly.
+# Apps live in apps.d/*.yml, systemd profiles in profiles.d/*.conf, and each
+# client's token in tokens/<client>. Disable an app by renaming NAME.yml to NAME.disabled.yml.
+
+# Address to listen on. Only loopback is accepted; use a protected tunnel
+# (for example SSH port forwarding) for remote clients.
+# WARNING: the port is part of every job's systemd unit name
+# (aicmdgateway-PORT-ID.service). Changing it leaves jobs that are already
+# running stale and unmanaged: the gateway no longer sees, stops or limits
+# them. Stop running jobs before changing the port.
+listen: 127.0.0.1:8765
+
+# Jobs that may run at the same time (1..64).
+max_running: 4
+
+# Finished jobs kept for status and logs (1..10000).
+max_history: 100
+
+# How long "run" waits for a quick job to finish before answering (0s..30s).
+default_wait: 3s
+
+# Refuse to start new jobs while the host's MemAvailable (/proc/meminfo) is
+# below this (for example 512M or 2G). Off by default; an app may override it
+# with its own min_free_memory ("0" turns it off for that app). Quote values.
+# min_free_memory: 512M
+
+# Clients are identified by their token in tokens/<name>
+# (64 hex characters, mode 0600, one distinct token per client).
+clients:
+  local:
+    # Applications this client may see and start.
+    apps: [system-info]
+    # Request budget per minute (1..6000). Stop requests have a separate budget of the same size.
+    requests_per_minute: 120
+    # true makes this client name itself on every run: the request must carry
+    #   {"params": {...}, "caller": {"starter": "...", "description": "..."}}
+    # (and optionally "pid" in the caller). The caller is stored and shown with
+    # the job; it is informational only.
+    require_caller: false
+    # SKILL.md files the gateway writes on every start: how to reach it, this
+    # client's token and every app it may run. List one path per agent; OpenCode
+    # and pi also read ~/.claude/skills and ~/.agents/skills, so the same skill in
+    # two of those folders shows up twice. A second client needs its own folder
+    # name (e.g. .../ai-command-gateway-ci/SKILL.md).
+    # skill_files:
+    #   - ~/.claude/skills/ai-command-gateway/SKILL.md            # Claude Code
+    #   - ~/.agents/skills/ai-command-gateway/SKILL.md            # shared folder read by Codex, OpenCode and pi
+    #   - ~/.codex/skills/ai-command-gateway/SKILL.md             # Codex (older folder, still read)
+    #   - ~/.config/opencode/skills/ai-command-gateway/SKILL.md   # OpenCode
+    #   - ~/.pi/agent/skills/ai-command-gateway/SKILL.md          # pi
+
+  # A second client needs its own token:
+  #   (umask 077; openssl rand -hex 32 > tokens/ci)
+  # ci:
+  #   apps: [system-info, http-fetch]
+  #   requests_per_minute: 30
+  #   require_caller: true

@@ -1,0 +1,213 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="AI Command Gateway logo" width="120">
+
+# AI Command Gateway
+
+**Give your AI agent a short list of sandboxed host commands, not your shell.**
+
+[![Release](https://img.shields.io/github/v/release/KopiasCsaba/ai-command-gateway)](https://github.com/KopiasCsaba/ai-command-gateway/releases/latest)
+[![CI](https://github.com/KopiasCsaba/ai-command-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/KopiasCsaba/ai-command-gateway/actions/workflows/ci.yml)
+[![Go 1.26](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
+
+</div>
+
+<p align="center"><img src="docs/assets/demo.gif" alt="Terminal demo: the gateway writes a skill for the agent, the agent starts and stops a Docker container through it, and requests outside the allowed parameters are refused"></p>
+
+AI Command Gateway lets your agent run approved commands on a Linux host while it stays in its sandbox. You decide which commands it can request, which arguments it can supply, and what each command can access in its own sandbox. The commands describe themselves over HTTP, and the gateway generates a SKILL.md for your agent.
+
+## Why
+
+An agent in a container or VM sometimes needs a few things only the host can do: flash a board, reset an emulator, query the GPU. The usual ways to allow that, such as mounting the Docker socket, handing over an SSH key or a shell, or adding a sudoers rule, give the agent far more than those few actions. AI Command Gateway exposes only the commands you name, with the arguments you allow, each run in its own sandbox.
+
+## Features
+
+- **Per-client tokens and app allowlists.** Each client has its own token, sees only the apps granted to it, and manages only its own jobs.
+- **Typed parameters.** `int`, `float`, `bool`, `enum`, `string` and `regexp` values map to a flag, an environment variable or the positional argument. Unknown keys are rejected, and client values are never expanded or passed through a shell.
+- **A systemd sandbox per job.** Each job is a transient systemd user service. Reusable profiles (`strict`, `network`, `gpu`, ...) define what it may access.
+- **No root, one static binary.** Runs as your regular user. The example apps and profiles are bundled in the binary.
+- **Jobs survive gateway restarts.** systemd owns running jobs, and the gateway finds them again on startup.
+- **Self-describing.** `GET /apps` lists the apps a client may run, and the gateway writes a SKILL.md with that list to the paths you list in `skill_files` each time it starts.
+- **Check before you grant.** `check` validates the configuration, `explain` previews the exact command line and systemd settings, and `test` runs each app's self-test through systemd.
+- **Tested at the boundary.** Fuzz-tested parameter parsing and live tests against a real systemd user manager.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Agent<br/>(container, VM or sandbox)"] -->|"HTTP + token:<br/>app name, JSON parameters"| G["AI Command Gateway<br/>127.0.0.1:8765"]
+    G -->|"checks, then<br/>systemd-run --user"| J["Job: your command<br/>in its own systemd sandbox"]
+    J -.->|"status, exit code, output"| G
+```
+
+1. **You define an app.** An app is a command and its rules: the executable, fixed arguments, the parameters a client may set, and its sandbox profiles. For example, `android-emulator` controls one test phone.
+2. **The agent asks for a run.** It sends `{"params": {"action": "reset"}}` to `POST /apps/android-emulator/run`. It cannot change the device or add command-line options.
+3. **The gateway checks the request.** If the client may use the app and the parameters are valid, the gateway runs your command as a new job in its own sandbox and returns its status and output.
+
+## Install
+
+Requirements:
+
+- Linux with a systemd user manager, and `systemctl`, `systemd-run` and `journalctl` on your `PATH`
+- systemd 257 or newer for the bundled `strict` profile. On older versions, read [Older systemd versions](docs/sandbox.md#older-systemd-versions) first.
+
+Download the binary for your architecture (`amd64` or `arm64`), verify it, and install it on your `PATH`:
+
+```bash
+ARCH=amd64
+URL=https://github.com/KopiasCsaba/ai-command-gateway/releases/latest/download
+curl -fLO "$URL/ai-command-gateway-linux-$ARCH"
+curl -fLO "$URL/SHA256SUMS"
+sha256sum --ignore-missing -c SHA256SUMS
+install -D -m 755 "ai-command-gateway-linux-$ARCH" ~/.local/bin/ai-command-gateway
+```
+
+Or build from source with `make build` (Go 1.26 and Make); the binary is written to `bin/ai-command-gateway`.
+
+## Quick start
+
+Run these as your regular user, without `sudo`:
+
+```bash
+ai-command-gateway init    # starter configuration in ~/.config/ai-command-gateway/
+ai-command-gateway serve   # listens on 127.0.0.1:8765, logs each request
+```
+
+`init` prints a token for the client `local` and saves it in `tokens/local`. **Keep the token private.** Anyone with the token who can reach the gateway can use that client's apps.
+
+In a second terminal, run [`system-info`](examples/apps.d/system-info.yml), the only app enabled by default. It runs `uname -sr`:
+
+```bash
+curl -sS -H "Authorization: Bearer $(cat ~/.config/ai-command-gateway/tokens/local)" \
+  -d '{"params": {}}' 'http://127.0.0.1:8765/apps/system-info/run?wait=3s'
+```
+
+The response, formatted and with the log `cursor` shortened:
+
+```json
+{
+  "id": "3f9c2b7e8a1d4c6f9b0e2a5d7c8f1e3b",
+  "app": "system-info",
+  "status": "finished",
+  "exit_code": 0,
+  "created": "2026-12-17T09:30:12.418265Z",
+  "finished": "2026-12-17T09:30:12.702931Z",
+  "output": "Linux 6.8.0-50-generic\n",
+  "truncated": false,
+  "cursor": "..."
+}
+```
+
+If the job is still active when `wait` ends, the gateway answers `202` with the job's status, and you follow it with `GET /jobs/ID` and `GET /jobs/ID/logs`. `ai-command-gateway curl` prints ready-to-paste commands for these and the other endpoints.
+
+## Connect your agent
+
+The gateway can write a SKILL.md for your agent: the gateway's address, the client's token, a short API guide, and the `GET /apps` response for the client (every app it may run, with its parameters). List the file paths under the client in `config.yml`. For Claude Code, uncomment or add:
+
+```yaml
+clients:
+  local:
+    skill_files:
+      - ~/.claude/skills/ai-command-gateway/SKILL.md
+```
+
+`serve` writes the file on every start, creates missing folders, overwrites an existing file and logs a line such as `updated ~/.claude/skills/ai-command-gateway/SKILL.md: client "local", 2 apps with their parameters`. Restart the gateway after you change apps, so the skill matches them. The starter `config.yml` has these paths for Claude Code, Codex, OpenCode and pi, commented out; see [`skill_files`](docs/configuration.md#skill_files). `ai-command-gateway skill [CLIENT]` prints the same text to the terminal.
+
+Anything that can make HTTP requests can also use the [HTTP API](docs/http-api.md) directly.
+
+> [!IMPORTANT]
+> The SKILL.md contains the client's token, so the gateway writes it with mode `0600`. Keep it out of version control and shared folders, and give each agent its own client and token ([Add a client](docs/configuration.md#add-a-client)).
+
+**Reaching the gateway.** The gateway listens only on the host's loopback address:
+
+- **Same host and network namespace:** use `http://127.0.0.1:8765` directly.
+- **Docker on Linux:** run the agent's container with `--network host`. The container then shares the host's network stack.
+- **VM, remote machine, or a sandbox with its own network namespace:** there, `127.0.0.1` is the agent's own machine, not the host. Forward the port over SSH from the agent's side, for example `ssh -N -L 8765:127.0.0.1:8765 user@host`. Keep the same port number on both sides, because the gateway rejects a `Host` header with a different port.
+
+## Use cases
+
+- **Flash real hardware.** Send a firmware build to a specific development board without giving the agent direct access to your USB devices, tooling or config.
+- **Manage test environments.** Start, stop, or reset an Android emulator or a test sandbox between runs without handing over control of the whole machine.
+- **Use apps without sharing credentials.** Let the agent open a ticket or check a CI build through a script on the host. The script uses your credentials and returns the result, not the token.
+
+### Example configuration: Android emulator
+
+Suppose an emulator runs in its own sandbox, and `android-control`, a script you provide, controls it through a dedicated Unix socket. This app lets the agent start, reset or stop one test phone and nothing else:
+
+```yaml
+# ~/.config/ai-command-gateway/apps.d/android-emulator.yml
+description: Start, reset, or stop the Android test phone
+exec: /usr/local/bin/android-control
+args: ["--device", "test-phone"]
+profiles: [strict, unix-sockets]
+properties:
+  - BindReadOnlyPaths=/run/android-test/control.sock
+params:
+  action:
+    type: enum
+    choices: [start, reset, stop]
+    positional: true
+    required: true
+```
+
+The device name is fixed, and the agent chooses only the action. The script has no IP network access and reaches the emulator manager only through the socket. Use a socket dedicated to the test phone, not a general-purpose container or host management socket. If you must pass a broad socket, such as Docker's, the fixed script and the enum are the only guard; see the [`demo-web-container` example](examples/apps.d/demo-web-container.disabled/demo-web-container.yml).
+
+Add `android-emulator` to the client's `apps` list in `config.yml` and run `ai-command-gateway check`. To preview a reset without touching the emulator, run `ai-command-gateway explain android-emulator '{"action":"reset"}'`: the `argv` it prints is `["/usr/local/bin/android-control", "--device", "test-phone", "reset"]`. With `{"action":"reset","device":"other-phone"}`, the gateway rejects the unknown parameter. Restart the gateway to load the app.
+
+Each request runs the script as a new job, so stopping a job stops the script, not the emulator. Use the `stop` action to shut the phone down.
+
+## Security model
+
+- **Loopback only.** `listen` must be a numeric loopback address. Remote clients need a protected tunnel such as SSH port forwarding.
+- **Host header check.** Only `127.0.0.1`, `localhost` or `[::1]` with the listening port is accepted, which defeats DNS rebinding through a browser. Other values get `403`.
+- **Bearer tokens.** Each client has its own 64-character hex token in a `0600` file. The gateway refuses token files that others can read and configuration files that others can write.
+- **Per-client access.** A client sees and runs only the apps granted to it. Only the client that started a job can view, stop or restart it.
+- **Rate limits.** `requests_per_minute` per client (default 120), with a separate budget for stop requests. After 60 failed authentications in a minute, unauthenticated requests get `429`; valid tokens still work.
+- **Strict input.** Unknown keys in the request and unknown parameters are rejected. Values are type-checked, a value the program could take for an option (one starting with `-`) is rejected unless the parameter allows it, and client values are never expanded. Nothing runs through a shell.
+- **Secrets stay out of logs.** Values of `env` parameters are redacted in the request log, and a request with one keeps no parameters in the job's recovery data.
+- **Explicit sandboxing.** The gateway adds no profile on its own: an app without `strict` or equivalent settings runs with your normal user permissions. `check` warns about every app that does not list `strict` first.
+
+> [!WARNING]
+> AI Command Gateway is provided as is, without any guarantees. It passes your profiles and settings to systemd and does not judge whether they are safe or give a command more access than it needs. It assumes you understand systemd sandboxing and how your agents are configured. Read [Sandbox settings](docs/sandbox.md) before you grant an app.
+
+## Compared to
+
+| Approach | What the agent gets |
+| --- | --- |
+| Docker socket | Control of the host's containers, often root-equivalent |
+| SSH key or shell | Everything your user can do |
+| sudoers rule | Root for the listed commands; argument wildcards are easy to get wrong |
+| SSH forced command | One command per key; you parse `SSH_ORIGINAL_COMMAND` and sandbox it yourself |
+| MCP server | Whatever tools that server implements; isolation and argument checks are up to it |
+| AI Command Gateway | Named apps with typed parameters, each run in its own systemd sandbox, per-client tokens, plain HTTP |
+
+## Documentation
+
+- [Configuration](docs/configuration.md): where the configuration lives, `config.yml` settings, adding a client
+- [Apps](docs/apps.md): app settings, parameters, variables, tests, app files and bundles
+- [Sandbox settings](docs/sandbox.md): the `strict` profile, the other profiles, older systemd versions, example apps
+- [HTTP API](docs/http-api.md): endpoints, run requests, job fields, logs, errors
+- [Jobs and recovery](docs/jobs.md): limits, stopping and restarting jobs, gateway restarts, logging
+- [Examples](examples/): the starter configuration that `init` installs
+- `ai-command-gateway help`: the list of commands
+
+## Status
+
+Pre-1.0 (0.8.x). The configuration format and HTTP API may still change; see [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+## License
+
+AI Command Gateway is available under the [GNU AGPL-3.0](LICENSE). You may use, modify, and redistribute it under the license terms. If you run a modified version as a network service, you must offer its source code to its users.
+
+For a commercial license, [contact the author](https://kopiascsaba.hu/#contact).
+
+## Support
+
+If you find AI Command Gateway useful, you can support its development:
+
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-%E2%9D%A4-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/KopiasCsaba)

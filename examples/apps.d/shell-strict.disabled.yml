@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../schemas/app.schema.json
+# Any bash script, confined by strict alone. Needs systemd 257 or newer for
+# strict's PrivatePIDs= (a private process list); on older systemd use
+# shell-bwrap instead, which gets the same from bubblewrap.
+#
+# Running any script is a large grant: give it only to clients you would let
+# compute anything. What the script can reach is what strict allows: the
+# system's programs and libraries (read-only), a private /tmp whose files
+# cannot be executed, no network, no sockets, no devices, no home.
+description: Run a bash script under the strict profile
+exec: /bin/bash
+args: ["-c"]
+profiles: [strict]
+params:
+  script: {positional: true, type: string, max_length: 4096, allow_dash: true, required: true, description: bash script to run}
+test:
+  params: {script: 'echo pids=$(ls /proc | grep -c "^[0-9]")'}
+  expect_output: '(?m)^pids=[1-9]$'  # a private process list: a few, not the host's hundreds

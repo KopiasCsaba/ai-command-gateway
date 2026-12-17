@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../schemas/app.schema.json
+# Every parameter type and destination. Enable by removing ".disabled", then:
+#   ai-command-gateway explain params-showcase '{"name":"abc","count":2}'
+description: Show every parameter type
+exec: /usr/bin/echo
+profiles: [strict]
+
+# Fixed arguments come first; parameters follow in the order listed here.
+args: ["params:"]
+
+# Fixed environment (values may use ~ and ${VARS}).
+env:
+  EXAMPLE: fixed
+
+params:
+  # positional: the single argument without a flag (at most one per app).
+  name: {positional: true, type: regexp, pattern: '[a-z]{1,16}', required: true, description: lower-case name}
+
+  # int: optional min / max, default used when the client omits it.
+  count: {type: int, flag: --count, min: 1, max: 10, default: 3, description: how many}
+
+  # float: same bounds as int.
+  ratio: {type: float, flag: --ratio, min: 0, max: 1, default: 0.5}
+
+  # bool: adds the flag when true.
+  verbose: {type: bool, flag: --verbose}
+
+  # enum: one of the listed choices.
+  mode: {type: enum, flag: --mode, choices: [fast, slow], default: fast}
+
+  # string: free text with length limits (max_length defaults to 4096).
+  # allow_dash permits values that start with "-" (env values never need it).
+  text: {type: string, flag: --text, min_length: 1, max_length: 200, allow_dash: true}
+
+  # env: the value goes to an environment variable instead of the command line.
+  greeting: {type: string, env: GREETING, max_length: 50}
+
+test:
+  params: {name: abc, count: 2}
+  expect_output: 'params:.* abc'

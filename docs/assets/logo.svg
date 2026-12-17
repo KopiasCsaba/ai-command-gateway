@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="AI Command Gateway">
+  <title>AI Command Gateway</title>
+  <defs>
+    <clipPath id="acg-tile">
+      <path d="M56 0h144a56 56 0 0 1 56 56v144a56 56 0 0 1-56 56H56A56 56 0 0 1 0 200V56A56 56 0 0 1 56 0z"/>
+    </clipPath>
+  </defs>
+  <path fill="#0f766e" d="M56 0h144a56 56 0 0 1 56 56v144a56 56 0 0 1-56 56H56A56 56 0 0 1 0 200V56A56 56 0 0 1 56 0z"/>
+  <path fill="none" stroke="#ffffff" stroke-width="24" clip-path="url(#acg-tile)" d="M62 256V136a66 66 0 0 1 132 0v120"/>
+  <path fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" d="M94 136l32 28-32 28"/>
+  <path fill="none" stroke="#5eead4" stroke-width="20" stroke-linecap="round" d="M140 192h24"/>
+</svg>

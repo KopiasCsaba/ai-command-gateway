@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../schemas/app.schema.json
+# List NVIDIA GPUs. The device access comes from the gpu profile
+# (PrivateDevices=no and DeviceAllow lines): adjust them to your machine.
+description: List NVIDIA GPUs
+exec: /usr/bin/nvidia-smi
+args: ["-L"]
+profiles: [strict, gpu]
+
+test:
+  expect_output: GPU 0

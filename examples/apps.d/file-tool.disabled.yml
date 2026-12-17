@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schemas/app.schema.json
+# Print a text file from /tmp/ai-command-gateway-example. The directory must exist
+# (mkdir -p /tmp/ai-command-gateway-example); a profile line, not the gateway, makes
+# it visible to the job.
+description: Print a text file from /tmp/ai-command-gateway-example
+exec: /usr/bin/cat
+profiles: [strict]
+properties:
+  # strict gives the job a private /tmp. Turn that off and bind the one
+  # directory instead. Other host paths work the same way, for example
+  # "BindReadOnlyPaths=${HOME}/notes" (writable: BindPaths=).
+  - PrivateTmp=no
+  - BindReadOnlyPaths=/tmp/ai-command-gateway-example
+  - WorkingDirectory=/tmp/ai-command-gateway-example
+params:
+  # A plain name ending in .txt: no slash, so it cannot leave the directory.
+  name: {positional: true, type: regexp, pattern: '[A-Za-z0-9_-]{1,64}\.txt', required: true}
+
+# Passes when cat reports the missing file (exit 1): the directory is visible.
+test:
+  params: {name: missing.txt}
+  expect_exit: 1
+  expect_output: No such file

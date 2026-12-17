@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="AI Command Gateway">
+  <title>AI Command Gateway</title>
+  <defs>
+    <clipPath id="sp-tile">
+      <path d="M56 0h144a56 56 0 0 1 56 56v144a56 56 0 0 1-56 56H56A56 56 0 0 1 0 200V56A56 56 0 0 1 56 0z"/>
+    </clipPath>
+    <radialGradient id="sp-glow" cx="208" cy="320" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#14b8a6" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#14b8a6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="640" fill="#0d1117"/>
+  <rect width="1280" height="640" fill="url(#sp-glow)"/>
+  <g transform="translate(64 176) scale(1.125)">
+    <path fill="#0f766e" d="M56 0h144a56 56 0 0 1 56 56v144a56 56 0 0 1-56 56H56A56 56 0 0 1 0 200V56A56 56 0 0 1 56 0z"/>
+    <path fill="none" stroke="#ffffff" stroke-width="24" clip-path="url(#sp-tile)" d="M62 256V136a66 66 0 0 1 132 0v120"/>
+    <path fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" d="M94 136l32 28-32 28"/>
+    <path fill="none" stroke="#5eead4" stroke-width="20" stroke-linecap="round" d="M140 192h24"/>
+  </g>
+  <g font-family="'DejaVu Sans', sans-serif">
+    <text x="416" y="244" font-size="62" font-weight="bold" fill="#f0f6fc">AI Command Gateway</text>
+    <text font-size="30" fill="#9da7b3">
+      <tspan x="416" y="306">Give your AI agent a short list of sandboxed</tspan>
+      <tspan x="416" y="348">host commands, not your shell.</tspan>
+    </text>
+    <g fill="#2dd4bf" fill-opacity="0.08" stroke="#2dd4bf" stroke-opacity="0.4" stroke-width="1.5">
+      <rect x="416" y="398" width="264" height="44" rx="22"/>
+      <rect x="694" y="398" width="312" height="44" rx="22"/>
+      <rect x="1020" y="398" width="180" height="44" rx="22"/>
+    </g>
+    <g font-size="20" fill="#99f6e4" text-anchor="middle">
+      <text x="548" y="427">Allowlisted commands</text>
+      <text x="850" y="427">A systemd sandbox per job</text>
+      <text x="1110" y="427">Plain HTTP API</text>
+    </g>
+  </g>
+</svg>

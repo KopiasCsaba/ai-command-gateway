@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schemas/app.schema.json
+# A bundle: start, stop or check one fixed Docker container, demo-web. Rename
+# the folder to demo-web-container to enable it.
+#
+# WARNING: the job holds the Docker socket, and access to it is root-equivalent
+# on the host. The only safety is the fixed script (run.sh names the container
+# and passes no other argument to docker) and the action enum below. The sandbox
+# does not limit what the socket can do. Do not widen either one.
+#
+# This app does not create the container. Create it once yourself:
+#   docker run -d --name demo-web -p 127.0.0.1:18080:80 busybox sh -c 'mkdir -p /www && echo "hello from demo-web, started $(date +%T)" > /www/index.html && exec httpd -f -p 80 -h /www'
+#
+# This binds the rootful socket, /var/run/docker.sock. Rootless Docker keeps its
+# socket under XDG_RUNTIME_DIR, which strict hides, so it is not supported here.
+description: Start, stop or check the demo-web container
+exec: ${APP_DIR}/run.sh
+
+# unix-sockets allows connecting to the Docker socket. strict leaves
+# /var/run/docker.sock visible (read-only, which does not stop connecting), so
+# no extra mount is needed; the gateway mounts run.sh itself.
+profiles: [strict, unix-sockets]
+
+params:
+  action: {positional: true, type: enum, choices: [start, stop, status], required: true, description: What to do with the container}
+
+# status prints "missing" and exits 0 when the container does not exist.
+test:
+  params: {action: status}

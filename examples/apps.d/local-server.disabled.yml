@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../schemas/app.schema.json
+# A long-running web server on the host's loopback, one instance at a time.
+description: Serve /usr/share/doc on 127.0.0.1:8000
+exec: /usr/bin/python3
+args: ["-m", "http.server", "--bind", "127.0.0.1", "--directory", "/usr/share/doc", "8000"]
+
+# network: host loopback reachable; long-running: no run time cap.
+profiles: [strict, network, long-running]
+
+# A second "run" is refused while this one is active.
+singleton: true
+
+# A server never ends: pass if it is still running after 3 seconds.
+test:
+  running: true
+  timeout: 3s
