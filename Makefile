@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 BIN := bin/ai-command-gateway
-VERSION ?= $(patsubst v%,%,$(shell git describe --tags --always --dirty 2>/dev/null || echo 0.8.0))
+VERSION ?= $(patsubst v%,%,$(shell git describe --tags --always --dirty 2>/dev/null || echo 0.8.2))
 PKG := ./cmd/ai-command-gateway
 
 # Demo recording tools, all kept under tmp/ (gitignored)
