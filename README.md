@@ -263,17 +263,6 @@ This tutorial locks an agent down to one Docker container, `demo-web`, step by s
 > [!WARNING]
 > AI Command Gateway is provided as is, without any guarantees. It passes your profiles and settings to systemd and does not judge whether they are safe or give a command more access than it needs. It assumes you understand systemd sandboxing and how your agents are configured. Read [Sandbox settings](docs/sandbox.md) before you grant an app.
 
-## Compared to
-
-| Approach | What the agent gets |
-| --- | --- |
-| Docker socket | Control of the host's containers, often root-equivalent |
-| SSH key or shell | Everything your user can do |
-| sudoers rule | Root for the listed commands; argument wildcards are easy to get wrong |
-| SSH forced command | One command per key; you parse `SSH_ORIGINAL_COMMAND` and sandbox it yourself |
-| MCP server | Whatever tools that server implements; isolation and argument checks are up to it |
-| AI Command Gateway | Named apps with typed parameters, each run in its own systemd sandbox, per-client tokens, plain HTTP |
-
 ## Documentation
 
 - [Configuration](docs/configuration.md): where the configuration lives, `config.yml` settings, adding a client
