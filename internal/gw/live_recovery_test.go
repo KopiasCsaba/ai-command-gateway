@@ -44,7 +44,7 @@ profiles: [limits]
 `)
 	put(t, base, "profiles.d/limits.conf", "[Service]\nRuntimeMaxSec=45s\nTimeoutStopSec=2s\n")
 
-	s := NewSystemd("127.0.0.1:1")
+	s := NewSystemd(1)
 	// Units outlive the gateway: release those this test launched.
 	var launched []string
 	t.Cleanup(func() {

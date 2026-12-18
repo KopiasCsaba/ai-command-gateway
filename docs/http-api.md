@@ -2,7 +2,7 @@
 
 # HTTP API
 
-Every request needs `Authorization: Bearer TOKEN`. The gateway listens only on loopback. To prevent DNS rebinding, it accepts only `127.0.0.1`, `localhost`, or `[::1]` with the listening port in the `Host` header. Other values return `403`. Responses are JSON.
+Every request needs `Authorization: Bearer TOKEN`. The gateway listens on the addresses in `listen`, by default only `127.0.0.1`. To prevent DNS rebinding, it accepts only `localhost` or a numeric IP address with the listening port in the `Host` header. Host names return `403`. Responses are JSON.
 
 `ai-command-gateway curl [APP]` prints ready-to-paste `curl` commands for these endpoints, with the token read from its file.
 

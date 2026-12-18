@@ -12,11 +12,11 @@ import (
 )
 
 // unit names a job unit as the test runners (port 1) do.
-func unit(id string) string { return NewSystemd("127.0.0.1:1").unit(id) }
+func unit(id string) string { return NewSystemd(1).unit(id) }
 
 func systemFixture(t *testing.T) Systemd {
 	t.Helper()
-	return NewSystemd("127.0.0.1:1")
+	return NewSystemd(1)
 }
 
 func TestLaunchArguments(t *testing.T) {

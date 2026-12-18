@@ -93,7 +93,7 @@ func run(args []string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r := gw.NewSystemd(cfg.Listen)
+	r := gw.NewSystemd(cfg.Port)
 	switch cmd {
 	case "init", "check":
 		fmt.Fprintf(w, "Configuration valid: %s, %s, %s (%s)\n", count(len(cfg.Apps), "app"), count(len(cfg.Profiles), "profile"), count(len(cfg.Clients), "client"), cfg.Dir)
@@ -154,11 +154,21 @@ func serve(ctx context.Context, cfg *gw.Config, r host, w io.Writer) error {
 		return err
 	}
 	// Bind first: a second gateway on the same address must not touch the jobs.
-	listener, err := net.Listen("tcp", cfg.Listen)
-	if err != nil {
-		return err
+	var listeners []net.Listener
+	defer func() {
+		for _, l := range listeners {
+			l.Close()
+		}
+	}()
+	var bound []string
+	for _, addr := range cfg.Addrs() {
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		listeners = append(listeners, l)
+		bound = append(bound, l.Addr().String())
 	}
-	defer listener.Close()
 	store, err := gw.Open(r, cfg.MaxRunning, cfg.MaxHistory)
 	if err != nil {
 		return err
@@ -168,7 +178,7 @@ func serve(ctx context.Context, cfg *gw.Config, r host, w io.Writer) error {
 	}
 	// The configuration is read only at start, so the files match this gateway.
 	writeSkills(w, cfg)
-	server := gw.NewServer(cfg.Listen, gw.NewLoggingHandler(cfg, store, r, w))
+	server := gw.NewServer(gw.NewLoggingHandler(cfg, store, r, w))
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -183,7 +193,7 @@ func serve(ctx context.Context, cfg *gw.Config, r host, w io.Writer) error {
 			}
 		}
 	}()
-	fmt.Fprintf(w, "AI Command Gateway %s serving on %s\n", version, listener.Addr())
+	fmt.Fprintf(w, "AI Command Gateway %s serving on %s\n", version, strings.Join(bound, ", "))
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -196,10 +206,19 @@ func serve(ctx context.Context, cfg *gw.Config, r host, w io.Writer) error {
 		case <-done:
 		}
 	}()
-	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-		return err
+	errs := make(chan error, len(listeners))
+	for _, l := range listeners {
+		go func() { errs <- server.Serve(l) }()
 	}
-	return nil
+	// One failing listener stops the others, so the gateway never runs half up.
+	var first error
+	for range listeners {
+		if err := <-errs; !errors.Is(err, http.ErrServerClosed) && first == nil {
+			first = err
+			server.Close()
+		}
+	}
+	return first
 }
 
 // configPath consumes a leading --config PATH (or --config=PATH) and returns

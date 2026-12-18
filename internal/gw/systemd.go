@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,9 +81,8 @@ type Systemd struct {
 // NewSystemd returns a runner that launches jobs with systemd-run --user.
 // Units are named aicmdgateway-PORT-ID.service, so gateways on different
 // ports never see or manage each other's jobs.
-func NewSystemd(listen string) Systemd {
-	_, port, _ := net.SplitHostPort(listen)
-	return Systemd{prefix: "aicmdgateway-" + port + "-", command: runTool}
+func NewSystemd(port int) Systemd {
+	return Systemd{prefix: "aicmdgateway-" + strconv.Itoa(port) + "-", command: runTool}
 }
 
 // Manager verifies that the user service manager is available.

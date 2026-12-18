@@ -28,7 +28,7 @@ func TestLiveBundleMount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewSystemd("127.0.0.1:1")
+	s := NewSystemd(1)
 	if err := s.Manager(); err != nil {
 		t.Fatal(err)
 	}

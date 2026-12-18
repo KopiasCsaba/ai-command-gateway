@@ -115,7 +115,7 @@ run "sed -i 's/apps: \[system-info\]/apps: [system-info, demo-web-container]/' c
 
 # Hidden: move off the default port, and let run requests wait up to 10s for the
 # job to finish without showing ?wait= in every command.
-sed -i "s/^listen: .*/listen: 127.0.0.1:$GWPORT/; s/^default_wait: .*/default_wait: 10s/" "$CFG/config.yml"
+sed -i "s/^port: .*/port: $GWPORT/; s/^default_wait: .*/default_wait: 10s/" "$CFG/config.yml"
 # PrivatePIDs needs systemd 257; older versions refuse every job.
 major=$(systemctl --version | awk 'NR==1{print $2}')
 [ "${major:-0}" -ge 257 ] 2>/dev/null || sed -i 's/^PrivatePIDs=yes/#&/' "$CFG/profiles.d/strict.conf"

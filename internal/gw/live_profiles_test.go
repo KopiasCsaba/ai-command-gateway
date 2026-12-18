@@ -71,7 +71,7 @@ func TestLiveProfiles(t *testing.T) {
 	if run == "" {
 		t.Fatal("XDG_RUNTIME_DIR is not set")
 	}
-	s := NewSystemd("127.0.0.1:1")
+	s := NewSystemd(1)
 	if err := s.Manager(); err != nil {
 		t.Fatal(err)
 	}

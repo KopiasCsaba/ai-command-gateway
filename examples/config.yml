@@ -3,13 +3,17 @@
 # Apps live in apps.d/*.yml, systemd profiles in profiles.d/*.conf, and each
 # client's token in tokens/<client>. Disable an app by renaming NAME.yml to NAME.disabled.yml.
 
-# Address to listen on. Only loopback is accepted; use a protected tunnel
-# (for example SSH port forwarding) for remote clients.
+# Numeric IP addresses to listen on, all on the same port. The default is
+# loopback only. A non-loopback address exposes plain HTTP, tokens included,
+# to that network; 0.0.0.0 or :: listens on every interface.
+listen: [127.0.0.1]
+
+# TCP port for every listen address (1..65535).
 # WARNING: the port is part of every job's systemd unit name
 # (aicmdgateway-PORT-ID.service). Changing it leaves jobs that are already
 # running stale and unmanaged: the gateway no longer sees, stops or limits
 # them. Stop running jobs before changing the port.
-listen: 127.0.0.1:8765
+port: 8765
 
 # Jobs that may run at the same time (1..64).
 max_running: 4

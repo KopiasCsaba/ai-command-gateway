@@ -64,7 +64,7 @@ func (c *Config) Skill(client, name string) (string, error) {
 	}
 	catalog := c.ClientApps(client)
 	apps := slices.Sorted(maps.Keys(catalog))
-	url := "http://" + c.Listen
+	url := c.URL()
 	auth := "Authorization: Bearer " + token
 
 	var b strings.Builder

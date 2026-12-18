@@ -19,7 +19,7 @@ const usage = `AI Command Gateway
 ai-command-gateway [--config PATH] [COMMAND]
   (none), help       Show this help
   init [DIR]         Write the starter configuration (default location or DIR)
-  serve              Serve the API on loopback (logs each request to stdout)
+  serve              Serve the API on the listen addresses (logs each request to stdout)
   check              Validate the configuration; missing executables are warnings
   explain APP JSON   Print the argv, env and systemd properties for run parameters
   test [APP...]      Run each app's test: block through systemd (PASS/FAIL/SKIP)
@@ -40,7 +40,7 @@ Start the gateway with: ai-command-gateway serve
 With the gateway running, try these (JOB_ID comes from the run response):
 
 `, i.Dir, i.Client, i.Token, filepath.Join(i.Dir, gw.TokensDir, i.Client))
-	curlLines(w, "http://"+i.Listen, `-H "Authorization: Bearer `+i.Token+`"`, []runLine{{"system-info", `{"params": {}}`}})
+	curlLines(w, i.URL, `-H "Authorization: Bearer `+i.Token+`"`, []runLine{{"system-info", `{"params": {}}`}})
 	fmt.Fprint(w, "Validate the configuration any time with: ai-command-gateway check\n")
 	fmt.Fprint(w, "Print these lines for any app (token read from its file): ai-command-gateway curl [APP]\n")
 	fmt.Fprint(w, "Give an agent a skill for this gateway: list its SKILL.md path under skill_files in config.yml (written on every serve start)\n\n")
@@ -166,7 +166,7 @@ func printCurl(w io.Writer, cfg *gw.Config, args []string) error {
 		return err
 	}
 	auth := `-H "Authorization: Bearer $(cat ` + filepath.Join(dir, gw.TokensDir, client) + `)"`
-	curlLines(w, "http://"+cfg.Listen, auth, runs)
+	curlLines(w, cfg.URL(), auth, runs)
 	return nil
 }
 

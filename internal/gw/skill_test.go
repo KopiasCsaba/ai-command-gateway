@@ -70,7 +70,7 @@ func TestSkillContent(t *testing.T) {
 	// The json block decodes to what GET /apps answers for the same config.
 	h := NewHandler(cfg, nil, &testRunner{})
 	r := httptest.NewRequest("GET", "/apps", nil)
-	r.Host = cfg.Listen
+	r.Host = cfg.Addrs()[0]
 	r.Header.Set("Authorization", "Bearer "+token)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)

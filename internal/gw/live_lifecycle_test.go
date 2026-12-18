@@ -11,7 +11,7 @@ import (
 )
 
 func TestLiveSystemdLifecycle(t *testing.T) {
-	s := NewSystemd("127.0.0.1:1")
+	s := NewSystemd(1)
 	base := installation(t)
 	put(t, base, "profiles.d/default.conf", "[Service]\nRuntimeMaxSec=60s\nTimeoutStopSec=2s\n")
 	put(t, base, "profiles.d/short.conf", "[Service]\nRuntimeMaxSec=2s\nTimeoutStopSec=2s\n")

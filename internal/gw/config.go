@@ -53,10 +53,13 @@ type Client struct {
 	SkillFiles []string `yaml:"skill_files"`
 }
 type Config struct {
-	Listen      string   `yaml:"listen"`
-	MaxRunning  int      `yaml:"max_running"`
-	MaxHistory  int      `yaml:"max_history"`
-	DefaultWait Duration `yaml:"default_wait"`
+	// Listen holds the IP addresses to listen on (default 127.0.0.1); Port
+	// is shared by all of them.
+	Listen      ListenAddrs `yaml:"listen"`
+	Port        int         `yaml:"port"`
+	MaxRunning  int         `yaml:"max_running"`
+	MaxHistory  int         `yaml:"max_history"`
+	DefaultWait Duration    `yaml:"default_wait"`
 	// MinFreeMemory ("512M", "2G"; empty or "0" = off) refuses new jobs while
 	// MemAvailable is lower. An app may set its own value.
 	MinFreeMemory string              `yaml:"min_free_memory"`
@@ -91,7 +94,7 @@ const (
 
 // Initialized describes a starter configuration written by Init.
 type Initialized struct {
-	Dir, Client, Token, Listen string
+	Dir, Client, Token, URL string
 }
 
 // Init writes the embedded starter set into dir (created if needed) with a
@@ -171,7 +174,7 @@ func Init(dir string) (*Initialized, error) {
 	if err != nil {
 		return nil, err
 	}
-	res.Listen = cfg.Listen
+	res.URL = cfg.URL()
 	return res, nil
 }
 
@@ -415,11 +418,59 @@ func readSettings(path string) (*Config, error) {
 	if err := decodeYAML(raw, cfg); err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(file), err)
 	}
-	addr, err := netip.ParseAddrPort(cfg.Listen)
-	if err != nil || !addr.Addr().IsLoopback() || addr.Port() == 0 {
-		return nil, errors.New("listen must be a numeric loopback address and nonzero port")
+	if cfg.Listen == nil {
+		cfg.Listen = ListenAddrs{netip.MustParseAddr("127.0.0.1")}
+	}
+	if len(cfg.Listen) == 0 {
+		return nil, errors.New("listen needs at least one IP address")
+	}
+	if cfg.Port < 1 || cfg.Port > 65535 {
+		return nil, errors.New("port must be between 1 and 65535")
 	}
 	return cfg, nil
+}
+
+// ListenAddrs is the listen setting: a YAML list of numeric IP addresses.
+type ListenAddrs []netip.Addr
+
+func (l *ListenAddrs) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.SequenceNode {
+		return fmt.Errorf("line %d: listen must be a list of IP addresses such as [127.0.0.1]; set the port with port:", n.Line)
+	}
+	addrs := ListenAddrs{}
+	for _, item := range n.Content {
+		addr, err := netip.ParseAddr(item.Value)
+		if item.Kind != yaml.ScalarNode || err != nil {
+			return fmt.Errorf("line %d: listen entries must be numeric IP addresses without a port, got %q", item.Line, item.Value)
+		}
+		if slices.Contains(addrs, addr) {
+			return fmt.Errorf("line %d: listen address %s repeated", item.Line, addr)
+		}
+		addrs = append(addrs, addr)
+	}
+	*l = addrs
+	return nil
+}
+
+// Addrs returns the host:port pairs to listen on.
+func (c *Config) Addrs() []string {
+	out := make([]string, len(c.Listen))
+	for i, addr := range c.Listen {
+		out[i] = netip.AddrPortFrom(addr, uint16(c.Port)).String()
+	}
+	return out
+}
+
+// URL is the base URL printed for clients: the first listen address, with a
+// wildcard address replaced by the loopback address of its family.
+func (c *Config) URL() string {
+	addr := c.Listen[0]
+	if addr.Is4() && addr.IsUnspecified() {
+		addr = netip.MustParseAddr("127.0.0.1")
+	} else if addr.IsUnspecified() {
+		addr = netip.IPv6Loopback()
+	}
+	return "http://" + netip.AddrPortFrom(addr, uint16(c.Port)).String()
 }
 
 // Token returns the token of client name from the configuration's tokens directory.

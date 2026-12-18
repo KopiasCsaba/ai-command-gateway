@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -185,7 +186,7 @@ func TestServeBindFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Listen = "invalid-address"
+	cfg.Listen = gw.ListenAddrs{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("192.0.2.1")}
 	var output strings.Builder
 	if err := serve(context.Background(), cfg, &fakeHost{}, &output); err == nil {
 		t.Fatal("missing bind failure")
@@ -205,21 +206,28 @@ func TestGracefulShutdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Listen = l.Addr().String()
+	cfg.Port = l.Addr().(*net.TCPAddr).Port
 	l.Close()
+	// Two listen addresses: both must answer and both must shut down.
+	cfg.Listen = gw.ListenAddrs{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("127.0.0.2")}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, cfg, &fakeHost{}, io.Discard) }()
-	for i := 0; ; i++ {
-		res, err := http.Get("http://" + cfg.Listen + "/apps")
-		if err == nil {
-			res.Body.Close()
-			break
+	for _, addr := range cfg.Addrs() {
+		for i := 0; ; i++ {
+			res, err := http.Get("http://" + addr + "/apps")
+			if err == nil {
+				res.Body.Close()
+				if res.StatusCode != http.StatusUnauthorized {
+					t.Fatalf("%s: status %d, want 401", addr, res.StatusCode)
+				}
+				break
+			}
+			if i > 100 {
+				t.Fatal("server did not start on", addr, err)
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
-		if i > 100 {
-			t.Fatal("server did not start", err)
-		}
-		time.Sleep(20 * time.Millisecond)
 	}
 	cancel()
 	select {
@@ -249,14 +257,14 @@ func TestServeWritesSkills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Listen = l.Addr().String()
+	cfg.Port = l.Addr().(*net.TCPAddr).Port
 	l.Close()
 	var log bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, cfg, &fakeHost{}, &log) }()
 	for i := 0; ; i++ {
-		res, err := http.Get("http://" + cfg.Listen + "/apps")
+		res, err := http.Get(cfg.URL() + "/apps")
 		if err == nil {
 			res.Body.Close()
 			break
@@ -289,7 +297,7 @@ func TestServeWritesSkills(t *testing.T) {
 	}
 	// Same folder name as the fallback, so the text must be identical apart
 	// from the listen address this test changed.
-	if strings.ReplaceAll(written, cfg.Listen, "127.0.0.1:8765") != printed.String() {
+	if strings.ReplaceAll(written, cfg.Addrs()[0], "127.0.0.1:8765") != printed.String() {
 		t.Errorf("skill command differs from the written file:\n%s\n---\n%s", printed.String(), written)
 	}
 }

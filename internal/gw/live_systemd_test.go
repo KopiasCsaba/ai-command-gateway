@@ -14,7 +14,7 @@ import (
 
 // This suite requires a real user manager and journal.
 func TestLiveSystemd(t *testing.T) {
-	s := NewSystemd("127.0.0.1:1")
+	s := NewSystemd(1)
 	if err := s.Manager(); err != nil {
 		t.Fatal(err)
 	}

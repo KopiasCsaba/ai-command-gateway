@@ -53,10 +53,37 @@ func TestInit(t *testing.T) {
 	}
 }
 
+// listen defaults to loopback, takes any numeric IP, and the client URL
+// replaces a wildcard with the loopback address of its family.
+func TestListenAddresses(t *testing.T) {
+	for _, tt := range []struct{ listen, addrs, url string }{
+		{"", "127.0.0.1:8765", "http://127.0.0.1:8765"},
+		{"listen: [127.0.0.1, 192.168.1.5, '::1']", "127.0.0.1:8765 192.168.1.5:8765 [::1]:8765", "http://127.0.0.1:8765"},
+		{"listen: [0.0.0.0]", "0.0.0.0:8765", "http://127.0.0.1:8765"},
+		{"listen: ['::']", "[::]:8765", "http://[::1]:8765"},
+	} {
+		base := installation(t)
+		put(t, base, "config.yml", strings.Replace(starter(t, "config.yml"), "listen: [127.0.0.1]", tt.listen, 1))
+		cfg, err := LoadConfig(base)
+		if err != nil {
+			t.Fatalf("%q: %v", tt.listen, err)
+		}
+		if got := strings.Join(cfg.Addrs(), " "); got != tt.addrs || cfg.URL() != tt.url {
+			t.Errorf("%q: addrs %q url %q, want %q %q", tt.listen, got, cfg.URL(), tt.addrs, tt.url)
+		}
+	}
+}
+
 func TestConfigRejects(t *testing.T) {
 	for _, tt := range []struct{ file, text string }{
 		{"config.yml", starter(t, "config.yml") + "typo: 1"}, {"config.yml", starter(t, "config.yml") + "max_running: 20"}, {"config.yml", starter(t, "config.yml") + "---\n{}"}, {"config.yml", "{"}, {"config.yml", ""},
-		{"config.yml", strings.Replace(starter(t, "config.yml"), "127.0.0.1", "0.0.0.0", 1)},
+		{"config.yml", strings.Replace(starter(t, "config.yml"), "listen: [127.0.0.1]", "listen: 127.0.0.1:8765", 1)},
+		{"config.yml", strings.Replace(starter(t, "config.yml"), "listen: [127.0.0.1]", "listen: []", 1)},
+		{"config.yml", strings.Replace(starter(t, "config.yml"), "listen: [127.0.0.1]", "listen: [127.0.0.1:8765]", 1)},
+		{"config.yml", strings.Replace(starter(t, "config.yml"), "listen: [127.0.0.1]", "listen: [localhost]", 1)},
+		{"config.yml", strings.Replace(starter(t, "config.yml"), "listen: [127.0.0.1]", "listen: [127.0.0.1, 127.0.0.1]", 1)},
+		{"config.yml", strings.Replace(starter(t, "config.yml"), "port: 8765", "port: 0", 1)},
+		{"config.yml", strings.Replace(starter(t, "config.yml"), "port: 8765", "", 1)},
 		{"config.yml", strings.Replace(starter(t, "config.yml"), "max_running: 4", "max_running: 0", 1)}, {"config.yml", strings.Replace(starter(t, "config.yml"), "default_wait: 3s", "default_wait: 35s", 1)},
 		{"config.yml", "stop_timeout: 120s\n" + starter(t, "config.yml")},
 		{"config.yml", starter(t, "config.yml") + "  other: {apps: []}"}, {"config.yml", starter(t, "config.yml") + "  ../other: {apps: []}"}, {"config.yml", starter(t, "config.yml") + "  other: {token_file: token, apps: []}"},

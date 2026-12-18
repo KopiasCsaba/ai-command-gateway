@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -38,7 +39,7 @@ func testHTTP(t *testing.T, runner *testRunner) (requestFunc, *Jobs) {
 	}
 	store := mustOpenJobs(t, runner, 1, 10)
 	server := httptest.NewUnstartedServer(nil)
-	cfg.Listen = server.Listener.Addr().String()
+	cfg.Port = server.Listener.Addr().(*net.TCPAddr).Port
 	server.Config.Handler = NewHandler(cfg, store, runner)
 	server.Start()
 	t.Cleanup(server.Close)
@@ -197,13 +198,13 @@ func TestLaunchFailureLogged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Listen = "127.0.0.1:8765"
+	cfg.Port = 8765
 	r := &testRunner{State: "lost", StartErr: errors.New("unit start failed")}
 	var out strings.Builder
 	h := NewLoggingHandler(cfg, mustOpenJobs(t, r, 5, 10), r, &out)
 	token := strings.TrimSpace(readFile(t, filepath.Join(base, "tokens/local")))
 	req := httptest.NewRequest("POST", "/apps/system-info/run", strings.NewReader("{}"))
-	req.Host = cfg.Listen
+	req.Host = "127.0.0.1:8765"
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -262,12 +263,12 @@ func TestHTTPHostHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Listen = "127.0.0.1:8765"
+	cfg.Port = 8765
 	h := NewHandler(cfg, nil, &testRunner{})
 	token := strings.TrimSpace(readFile(t, filepath.Join(base, "tokens/local")))
 	for host, want := range map[string]int{
 		"127.0.0.1:8765": 200, "localhost:8765": 200, "LocalHost:8765": 200, "[::1]:8765": 200,
-		"127.0.0.1:9": 403, "127.0.0.1": 403, "evil.example:8765": 403, "evil.example": 403, "10.0.0.1:8765": 403, "": 403,
+		"127.0.0.1:9": 403, "127.0.0.1": 403, "evil.example:8765": 403, "evil.example": 403, "10.0.0.1:8765": 200, "evil.example.:8765": 403, "": 403,
 	} {
 		r := httptest.NewRequest("GET", "/apps", nil)
 		r.Host = host
@@ -302,7 +303,7 @@ func TestHTTPMinFreeMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Clients["local"] = Client{Apps: []string{"system-info", "lax", "strict"}}
-	cfg.Listen = "127.0.0.1:8765"
+	cfg.Port = 8765
 	r := &testRunner{State: "running"}
 	h := NewHandler(cfg, mustOpenJobs(t, r, 5, 10), r)
 	token := strings.TrimSpace(readFile(t, filepath.Join(base, "tokens/local")))
@@ -313,7 +314,7 @@ func TestHTTPMinFreeMemory(t *testing.T) {
 	memAvailable = func() (uint64, error) { return free, failure }
 	post := func(app string) int {
 		req := httptest.NewRequest("POST", "/apps/"+app+"/run?wait=0s", strings.NewReader("{}"))
-		req.Host = cfg.Listen
+		req.Host = "127.0.0.1:8765"
 		req.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -374,13 +375,13 @@ func TestHTTPJobMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Listen = "127.0.0.1:8765"
+	cfg.Port = 8765
 	store := mustOpenJobs(t, m, 5, 10)
 	h := NewHandler(cfg, store, m)
 	token := strings.TrimSpace(readFile(t, filepath.Join(base, "tokens/local")))
 	get := func(method, path string) string {
 		r := httptest.NewRequest(method, path, strings.NewReader("{}"))
-		r.Host = cfg.Listen
+		r.Host = "127.0.0.1:8765"
 		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -416,13 +417,13 @@ func TestHTTPCaller(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Listen = "127.0.0.1:8765"
+	cfg.Port = 8765
 	r := &testRunner{State: "running"}
 	store := mustOpenJobs(t, r, 9, 20)
 	h := NewHandler(cfg, store, r)
 	post := func(token, body string) (int, string) {
 		req := httptest.NewRequest("POST", "/apps/system-info/run?wait=0s", strings.NewReader(body))
-		req.Host = cfg.Listen
+		req.Host = "127.0.0.1:8765"
 		req.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -520,14 +521,14 @@ func TestRequestLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Clients["local"] = Client{Apps: []string{"secret"}}
-	cfg.Listen = "127.0.0.1:8765"
+	cfg.Port = 8765
 	r := &testRunner{State: "running"}
 	var out strings.Builder
 	h := NewLoggingHandler(cfg, mustOpenJobs(t, r, 5, 10), r, &out)
 	token := strings.TrimSpace(readFile(t, filepath.Join(base, "tokens/local")))
 	do := func(auth, method, path, body string) {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		req.Host = cfg.Listen
+		req.Host = "127.0.0.1:8765"
 		if auth != "" {
 			req.Header.Set("Authorization", "Bearer "+auth)
 		}

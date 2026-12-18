@@ -30,7 +30,8 @@ The starter `config.yml` sets every value explicitly:
 
 | Setting | Starter value | Meaning |
 | --- | --- | --- |
-| `listen` | `127.0.0.1:8765` | A numeric loopback address and a nonzero port. The port is part of every job's unit name, see [Jobs and recovery](jobs.md). Stop running jobs before you change it. |
+| `listen` | `[127.0.0.1]` | Numeric IP addresses to listen on, without a port. Leave it out to get `[127.0.0.1]`. A non-loopback address exposes plain HTTP, tokens included, to that network. `0.0.0.0` or `::` listens on every interface. |
+| `port` | `8765` | The TCP port (1 to 65535) for every listen address. It is part of every job's unit name, see [Jobs and recovery](jobs.md). Stop running jobs before you change it. |
 | `max_running` | `4` | Jobs that may be active at the same time (1 to 64) |
 | `max_history` | `100` | Finished jobs kept in memory for status and logs (1 to 10000) |
 | `default_wait` | `3s` | How long a run request without `wait` waits for the job to finish (0s to 30s) |

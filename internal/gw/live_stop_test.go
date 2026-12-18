@@ -129,7 +129,7 @@ func waitStopTree(t *testing.T, dir string) {
 }
 
 func TestLiveSystemdForcedStop(t *testing.T) {
-	s := NewSystemd("127.0.0.1:1")
+	s := NewSystemd(1)
 	store := mustOpenJobs(t, s, 1, 2)
 	inv, gate := stopFixture(t)
 	dir := filepath.Dir(gate.Name())

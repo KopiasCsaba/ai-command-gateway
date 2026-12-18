@@ -2,7 +2,7 @@
 
 # Jobs and recovery
 
-Each run request starts a job: a transient systemd user service named `aicmdgateway-<port>-<id>.service`, where `<port>` is the gateway's listening port. Gateways on different ports never see or manage each other's jobs. If you change the port in `listen`, the gateway no longer sees, stops or limits jobs started under the old port, so stop running jobs first.
+Each run request starts a job: a transient systemd user service named `aicmdgateway-<port>-<id>.service`, where `<port>` is the gateway's listening port. Gateways on different ports never see or manage each other's jobs. If you change `port`, the gateway no longer sees, stops or limits jobs started under the old port, so stop running jobs first.
 
 Systemd manages running jobs, so they keep running when the gateway restarts. On startup, the gateway finds its `aicmdgateway-<port>-*` services and restores their jobs. It keeps only the last `max_history` finished jobs in memory. That history does not survive a gateway restart.
 

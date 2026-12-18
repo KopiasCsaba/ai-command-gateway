@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -57,8 +58,8 @@ func note(w http.ResponseWriter, format string, args ...any) {
 }
 
 // NewServer returns the HTTP server for the API with conservative timeouts.
-func NewServer(addr string, h http.Handler) *http.Server {
-	return &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: requestTimeout, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+func NewServer(h http.Handler) *http.Server {
+	return &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: requestTimeout, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 }
 
 func respond(w http.ResponseWriter, status int, v any) {
@@ -133,14 +134,16 @@ func (a api) handler() http.Handler {
 	return a.localHost(http.NewCrossOriginProtection().Handler(mux))
 }
 
-// localHost refuses requests whose Host header is not a loopback name on the
-// listen port. This defeats DNS rebinding, where a hostile web page resolves
-// its own name to 127.0.0.1 and talks to the gateway through the browser.
+// localHost refuses requests whose Host header is not localhost or a numeric
+// IP address on the listen port. This defeats DNS rebinding, where a hostile
+// web page resolves its own name to the gateway's address and talks to the
+// gateway through the browser: such a request names the page's domain.
 func (a api) localHost(next http.Handler) http.Handler {
-	_, port, _ := net.SplitHostPort(a.cfg.Listen)
+	port := strconv.Itoa(a.cfg.Port)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, got, err := net.SplitHostPort(r.Host)
-		if err != nil || got != port || !slices.Contains([]string{"127.0.0.1", "localhost", "::1"}, strings.ToLower(host)) {
+		_, ipErr := netip.ParseAddr(host)
+		if err != nil || got != port || (ipErr != nil && !strings.EqualFold(host, "localhost")) {
 			problem(w, 403, "invalid Host header")
 			return
 		}

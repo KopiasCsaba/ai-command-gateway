@@ -83,7 +83,7 @@ curl -sS -H "Authorization: Bearer $(cat ~/.config/ai-command-gateway/tokens/loc
   -d '{"params": {}}' 'http://127.0.0.1:8765/apps/system-info/run?wait=3s'
 ```
 
-The response, formatted and with the log `cursor` shortened:
+The response, formatted:
 
 ```json
 {
@@ -119,11 +119,18 @@ Anything that can make HTTP requests can also use the [HTTP API](docs/http-api.m
 > [!IMPORTANT]
 > The SKILL.md contains the client's token, so the gateway writes it with mode `0600`. Keep it out of version control and shared folders, and give each agent its own client and token ([Add a client](docs/configuration.md#add-a-client)).
 
-**Reaching the gateway.** The gateway listens only on the host's loopback address:
+**Reaching the gateway.** By default the gateway listens only on the host's loopback address, `127.0.0.1`. The `listen` setting in `config.yml` takes a list of numeric IP addresses, and every address uses the same `port`:
+
+```yaml
+listen: [127.0.0.1, 192.168.122.1]   # default: [127.0.0.1]
+port: 8765
+```
 
 - **Same host and network namespace:** use `http://127.0.0.1:8765` directly.
 - **Docker on Linux:** run the agent's container with `--network host`. The container then shares the host's network stack.
-- **VM, remote machine, or a sandbox with its own network namespace:** there, `127.0.0.1` is the agent's own machine, not the host. Forward the port over SSH from the agent's side, for example `ssh -N -L 8765:127.0.0.1:8765 user@host`. Keep the same port number on both sides, because the gateway rejects a `Host` header with a different port.
+- **VM, remote machine, or a sandbox with its own network namespace:** there, `127.0.0.1` is the agent's own machine, not the host. Choose one of these:
+  - **SSH tunnel (recommended):** keep the default `listen` and forward the port from the agent's side, for example `ssh -N -L 8765:127.0.0.1:8765 user@host`. Keep the same port number on both sides, because the gateway rejects a `Host` header with a different port.
+  - **Extra listen address:** add a host address that the agent can reach to `listen`, such as the host's address on a VM bridge or a Docker network, and point the agent at `http://THAT-IP:8765`. The traffic is plain HTTP and includes the token, so add only addresses on networks you trust. `0.0.0.0` or `::` listens on every interface.
 
 ## Use cases
 
@@ -159,8 +166,8 @@ Each request runs the script as a new job, so stopping a job stops the script, n
 
 ## Security model
 
-- **Loopback only.** `listen` must be a numeric loopback address. Remote clients need a protected tunnel such as SSH port forwarding.
-- **Host header check.** Only `127.0.0.1`, `localhost` or `[::1]` with the listening port is accepted, which defeats DNS rebinding through a browser. Other values get `403`.
+- **Loopback by default.** `listen` defaults to `[127.0.0.1]`. You can add other numeric IP addresses, but the API is plain HTTP, so anyone on those networks can read the tokens in transit. For remote clients, prefer a protected tunnel such as SSH port forwarding.
+- **Host header check.** Only `localhost` or a numeric IP address with the listening port is accepted, which defeats DNS rebinding through a browser. Host names get `403`.
 - **Bearer tokens.** Each client has its own 64-character hex token in a `0600` file. The gateway refuses token files that others can read and configuration files that others can write.
 - **Per-client access.** A client sees and runs only the apps granted to it. Only the client that started a job can view, stop or restart it.
 - **Rate limits.** `requests_per_minute` per client (default 120), with a separate budget for stop requests. After 60 failed authentications in a minute, unauthenticated requests get `429`; valid tokens still work.
