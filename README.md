@@ -146,31 +146,97 @@ port: 8765
 - **Manage test environments.** Start, stop, or reset an Android emulator or a test sandbox between runs without handing over control of the whole machine.
 - **Use apps without sharing credentials.** Let the agent open a ticket or check a CI build through a script on the host. The script uses your credentials and returns the result, not the token.
 
-### Example configuration: Android emulator
+### Tutorial: limit an agent to one container
 
-Suppose an emulator runs in its own sandbox, and `android-control`, a script you provide, controls it through a dedicated Unix socket. This app lets the agent start, reset or stop one test phone and nothing else:
+This tutorial locks an agent down to one Docker container, `demo-web`, step by step. The agent can start it, stop it or ask for its status, and nothing else. It never touches the Docker socket. A fixed host script does, and the script runs only three commands on one container. The shipped bundle [`demo-web-container`](examples/apps.d/demo-web-container.disabled/demo-web-container.yml) is the finished result, and each step below shows what it takes away from the agent. `ai-command-gateway init` has already copied the bundle to `~/.config/ai-command-gateway/apps.d/`.
 
-```yaml
-# ~/.config/ai-command-gateway/apps.d/android-emulator.yml
-description: Start, reset, or stop the Android test phone
-exec: /usr/local/bin/android-control
-args: ["--device", "test-phone"]
-profiles: [strict, unix-sockets]
-properties:
-  - BindReadOnlyPaths=/run/android-test/control.sock
-params:
-  action:
-    type: enum
-    choices: [start, reset, stop]
-    positional: true
-    required: true
-```
+1. **Create the container yourself.** The agent never creates containers, so there is nothing to start until you do:
 
-The device name is fixed, and the agent chooses only the action. The script has no IP network access and reaches the emulator manager only through the socket. Use a socket dedicated to the test phone, not a general-purpose container or host management socket. If you must pass a broad socket, such as Docker's, the fixed script and the enum are the only guard; see the [`demo-web-container` example](examples/apps.d/demo-web-container.disabled/demo-web-container.yml).
+   ```bash
+   docker run -d --name demo-web -p 127.0.0.1:18080:80 busybox sh -c 'mkdir -p /www && echo "hello from demo-web, started $(date +%T)" > /www/index.html && exec httpd -f -p 80 -h /www'
+   ```
 
-Add `android-emulator` to the client's `apps` list in `config.yml` and run `ai-command-gateway check`. To preview a reset without touching the emulator, run `ai-command-gateway explain android-emulator '{"action":"reset"}'`: the `argv` it prints is `["/usr/local/bin/android-control", "--device", "test-phone", "reset"]`. With `{"action":"reset","device":"other-phone"}`, the gateway rejects the unknown parameter. Restart the gateway to load the app.
+2. **Enable the bundle.** Remove the `.disabled` suffix from the folder name:
 
-Each request runs the script as a new job, so stopping a job stops the script, not the emulator. Use the `stop` action to shut the phone down.
+   ```bash
+   mv ~/.config/ai-command-gateway/apps.d/demo-web-container.disabled ~/.config/ai-command-gateway/apps.d/demo-web-container
+   ```
+
+3. **Put the power in a fixed script.** The agent runs `run.sh`, not `docker`. The container name and the Docker commands are written into the script, and the agent chooses only the `action`:
+
+   ```sh
+   name=demo-web
+   case "${1:-}" in
+     start) docker start "$name" >/dev/null && echo "$name started" ;;
+     stop) docker stop -t 2 "$name" >/dev/null && echo "$name stopped" ;;
+     status) docker inspect -f '{{.State.Status}}' "$name" 2>/dev/null | grep . || echo missing ;;
+     *) echo "usage: run.sh start|stop|status" >&2; exit 2 ;;
+   esac
+   ```
+
+   The script talks to the Docker socket on the agent's behalf, and the agent never sees the socket. Access to that socket is root-equivalent on the host, which is why the script and the `action` enum must stay this narrow.
+
+4. **Sandbox the script.** The app file lists the profiles the job runs under:
+
+   ```yaml
+   profiles: [strict, unix-sockets]
+   params:
+     action: {positional: true, type: enum, choices: [start, stop, status], required: true, description: What to do with the container}
+   ```
+
+   `strict` takes away the network, the writable system, your home directory and every device, and it limits the job to 256M of memory and 60 seconds. `unix-sockets` allows only `AF_UNIX`, which is what reaching a local socket such as Docker's needs. The sandbox does not limit what the Docker socket itself can do. The script and the enum do that.
+
+5. **Grant it to a client.** Add `demo-web-container` to the client's `apps` list in `~/.config/ai-command-gateway/config.yml`, then check the configuration:
+
+   ```yaml
+   clients:
+     local:
+       apps: [system-info, demo-web-container]
+   ```
+
+   ```bash
+   ai-command-gateway check
+   ```
+
+   A client can use only the apps on its list.
+
+6. **Prove the limits.** `explain` shows what the gateway would run, without running it:
+
+   ```bash
+   ai-command-gateway explain demo-web-container '{"action":"stop"}'
+   ```
+
+   It prints the `argv`, `["<APP_DIR>/run.sh", "stop"]`, and the systemd properties, among them `PrivateNetwork=yes`, `ProtectHome=tmpfs`, `PrivateDevices=yes`, `RestrictAddressFamilies=AF_UNIX`, `MemoryMax=256M` and `RuntimeMaxSec=60s`. Anything outside the enum is refused:
+
+   ```bash
+   ai-command-gateway explain demo-web-container '{"action":"rm"}'
+   # ai-command-gateway: invalid parameter action   (exit 1)
+   ai-command-gateway explain demo-web-container '{"action":"stop","name":"db"}'
+   # ai-command-gateway: unknown parameter   (exit 1)
+   ```
+
+   The app's own test runs `status` in the real sandbox:
+
+   ```bash
+   ai-command-gateway test demo-web-container
+   ```
+
+7. **Restart the gateway and call it.** Restart `ai-command-gateway serve` to load the app. The allowed request:
+
+   ```bash
+   curl -sS -H "Authorization: Bearer $(cat ~/.config/ai-command-gateway/tokens/local)" \
+     -d '{"params":{"action":"status"}}' 'http://127.0.0.1:8765/apps/demo-web-container/run?wait=3s'
+   ```
+
+   `status` prints `missing` if you skipped step 1. A request outside the enum fails before anything runs:
+
+   ```bash
+   curl -sS -H "Authorization: Bearer $(cat ~/.config/ai-command-gateway/tokens/local)" \
+     -d '{"params":{"action":"rm"}}' 'http://127.0.0.1:8765/apps/demo-web-container/run?wait=3s'
+   # 400 {"error":"invalid parameter action"}
+   ```
+
+**Don't widen this.** Don't turn the container name into a parameter, and don't add a free-form argument. The fixed script and the enum are the only things between the agent and the Docker socket.
 
 ## Security model
 
