@@ -135,7 +135,18 @@ port: 8765
 ```
 
 - **Same host and network namespace:** use `http://127.0.0.1:8765` directly.
-- **Docker on Linux:** run the agent's container with `--network host`. The container then shares the host's network stack.
+- **Docker on Linux:** give the agent's container its own network with a fixed gateway address, and let the gateway listen on that address too:
+
+  ```bash
+  docker network create --subnet 172.30.0.0/24 --gateway 172.30.0.1 agent-net
+  docker run --network agent-net ...   # the agent reaches http://172.30.0.1:8765
+  ```
+
+  ```yaml
+  listen: [127.0.0.1, 172.30.0.1]
+  ```
+
+  The host holds `172.30.0.1` only while the network exists, so create the network before you start the gateway. Use the IP address in the agent's URL, not `host.docker.internal`, because the gateway refuses host names in the `Host` header. A host firewall can block traffic from containers to the host; allow port 8765 on that bridge if requests time out. `--network host` also works, but it is not recommended: the container then shares every host port and service on loopback, not just the gateway.
 - **VM, remote machine, or a sandbox with its own network namespace:** there, `127.0.0.1` is the agent's own machine, not the host. Choose one of these:
   - **SSH tunnel (recommended):** keep the default `listen` and forward the port from the agent's side, for example `ssh -N -L 8765:127.0.0.1:8765 user@host`. Keep the same port number on both sides, because the gateway rejects a `Host` header with a different port.
   - **Extra listen address:** add a host address that the agent can reach to `listen`, such as the host's address on a VM bridge or a Docker network, and point the agent at `http://THAT-IP:8765`. The traffic is plain HTTP and includes the token, so add only addresses on networks you trust. `0.0.0.0` or `::` listens on every interface.
