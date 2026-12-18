@@ -21,6 +21,14 @@ AI Command Gateway lets your agent run approved commands on a Linux host while i
 
 An agent in a container or VM sometimes needs a few things only the host can do: flash a board, reset an emulator, query the GPU. The usual ways to allow that, such as mounting the Docker socket, handing over an SSH key or a shell, or adding a sudoers rule, give the agent far more than those few actions. AI Command Gateway exposes only the commands you name, with the arguments you allow, each run in its own sandbox.
 
+| Need | Usual way | Risk | With the gateway |
+| --- | --- | --- | --- |
+| Control one container | Mount `docker.sock` | Root-equivalent: any container, any host mount | `start`, `stop` and `status` for one fixed container |
+| Run a deploy or remote task | SSH key or shell | Everything your user can do | A script that does only that task, with typed parameters |
+| Flash a board | Pass the USB bus into the container | Every device on the bus | A flash script with the board fixed and the firmware path checked by a pattern |
+
+The Docker row has a worked example: [limit an agent to one container](#tutorial-limit-an-agent-to-one-container).
+
 ## Features
 
 - **Per-client tokens and app allowlists.** Each client has its own token, sees only the apps granted to it, and manages only its own jobs.
