@@ -206,7 +206,7 @@ This tutorial locks an agent down to one Docker container, `demo-web`, step by s
    ai-command-gateway explain demo-web-container '{"action":"stop"}'
    ```
 
-   It prints the `argv`, `["<APP_DIR>/run.sh", "stop"]`, and the systemd properties, among them `PrivateNetwork=yes`, `ProtectHome=tmpfs`, `PrivateDevices=yes`, `RestrictAddressFamilies=AF_UNIX`, `MemoryMax=256M` and `RuntimeMaxSec=60s`. Anything outside the enum is refused:
+   It prints the `argv`, `["<APP_DIR>/run.sh", "stop"]` (where `<APP_DIR>` is the bundle's folder), and the systemd properties, among them `PrivateNetwork=yes`, `ProtectHome=tmpfs`, `PrivateDevices=yes`, `RestrictAddressFamilies=AF_UNIX` (from `unix-sockets`, after `strict`'s line), `MemoryMax=256M` and `RuntimeMaxSec=60s`. Anything outside the enum is refused:
 
    ```bash
    ai-command-gateway explain demo-web-container '{"action":"rm"}'
@@ -233,7 +233,7 @@ This tutorial locks an agent down to one Docker container, `demo-web`, step by s
    ```bash
    curl -sS -H "Authorization: Bearer $(cat ~/.config/ai-command-gateway/tokens/local)" \
      -d '{"params":{"action":"rm"}}' 'http://127.0.0.1:8765/apps/demo-web-container/run?wait=3s'
-   # 400 {"error":"invalid parameter action"}
+   # The gateway answers HTTP 400 with: {"error":"invalid parameter action"}
    ```
 
 **Don't widen this.** Don't turn the container name into a parameter, and don't add a free-form argument. The fixed script and the enum are the only things between the agent and the Docker socket.
