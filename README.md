@@ -49,8 +49,8 @@ flowchart LR
     J -.->|"status, exit code, output"| G
 ```
 
-1. **You define an app.** An app is a command and its rules: the executable, fixed arguments, the parameters a client may set, and its sandbox profiles. For example, `android-emulator` controls one test phone.
-2. **The agent asks for a run.** It sends `{"params": {"action": "reset"}}` to `POST /apps/android-emulator/run`. It cannot change the device or add command-line options.
+1. **You define an app.** An app is a command and its rules: the executable, fixed arguments, the parameters a client may set, and its sandbox profiles. For example, `demo-web-container` controls one container.
+2. **The agent asks for a run.** It sends `{"params": {"action": "stop"}}` to `POST /apps/demo-web-container/run`. It cannot change the container or add command-line options.
 3. **The gateway checks the request.** If the client may use the app and the parameters are valid, the gateway runs your command as a new job in its own sandbox and returns its status and output.
 
 ## Install
